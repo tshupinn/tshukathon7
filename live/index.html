@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>現場人氣獎投票｜第七屆厝客松</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#c9ecf0">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@900&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 手機用 Google 切片字型（只下載用到的字），載不到才用自帶的完整檔 */
+  :root { --f: "Chiron GoRound TC", "GoRound", "PingFang TC", sans-serif; }
+  html, body { height: 100%; }
+  body { font-size: 17px; line-height: 1.5; overflow: hidden; }
+  #form { position: relative; display: flex; flex-direction: column; height: 100svh; background: var(--page); }
+  .hero { padding: max(18px, 9svh - 28px) 16px 0; text-align: center; }
+  h1 { font-size: clamp(25px, 7.4vw, 32px); line-height: 1.2; }
+  .hero img { display: block; width: 132px; margin: 0 auto 12px; }
+  @media (min-height: 740px) { .hero { padding-top: max(18px, 9svh - 52px); } }
+  @media (max-height: 739px) { .hero img { display: none; } }
+  .hero p { font-size: 15px; margin-top: 4px; }
+
+  /* 扇形卡片：原生橫向捲動，捲到哪張就選哪張 */
+  .stage { position: relative; flex: 1; min-height: 0; display: flex; }
+  .nav { position: absolute; z-index: 20; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--ink); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .7); touch-action: manipulation; transition: transform 200ms var(--ease-out), opacity 200ms; }
+  .nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+  .nav:active { transform: scale(.9); } .nav:disabled { opacity: 0; pointer-events: none; }
+  #prev { left: 8px; } #next { right: 8px; }
+  .fan { --cw: min(64vw, 270px, 33svh); flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 0 calc(50% - var(--cw) / 2); outline-offset: -6px; }
+  .fan::-webkit-scrollbar { display: none; }
+  .card { position: relative; flex: none; width: var(--cw); height: calc(var(--cw) * 1.42); padding: 0; border: 0; background: none; scroll-snap-align: center; scroll-snap-stop: always; }
+  .card > span { position: absolute; inset: 0; display: flex; flex-direction: column; border-radius: 34px 90px 34px 34px; padding: 18px 14px calc(var(--cw) * .12); background: linear-gradient(170deg, var(--tint), rgba(255, 255, 255, .92) 72%); border: 2px solid rgba(255, 255, 255, .95); box-shadow: 0 18px 36px -20px rgba(40, 110, 120, .5); transform-origin: 50% 130%; will-change: transform; }
+  .card canvas { flex: 1; min-height: 0; width: 100%; }
+  .card b { display: grid; align-content: center; text-align: left; min-height: 2.5em; margin: 0 34px 0 4px; font-size: clamp(19px, 5.8vw, 24px); line-height: 1.22; overflow-wrap: anywhere; text-wrap: balance; }
+  .card small { align-self: center; margin-top: calc(var(--cw) * .075); padding: 0 6px; font-size: clamp(14px, 4vw, 16px); line-height: 1.3; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+  .card i { position: absolute; right: -8px; top: -12px; width: 62px; height: 62px; background: url(assets/art/ballot.webp) center / contain no-repeat; transform: scale(0) rotate(-40deg); transition: transform 320ms var(--ease-out); }
+  .card.on i { transform: rotate(8deg); }
+  .card:focus-visible { outline: 0; } .card:focus-visible > span { outline: 4px solid var(--ink); outline-offset: 3px; }
+
+  .deck { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; max-width: 440px; width: 100%; margin: 0 auto; }
+  .me, .press { padding: 0; border: 0; background: none; touch-action: manipulation; }
+  .me { border-radius: 24px; font-size: 13px; line-height: 1.3; }
+  .me canvas { width: 76px; height: 76px; margin: 0 auto; }
+  .press { width: min(42vw, 176px, 24svh); border-radius: 50%; }
+  .press span { display: block; aspect-ratio: 6 / 5; background: url(assets/art/press-up.webp) center / auto 122% no-repeat; filter: drop-shadow(0 12px 14px rgba(40, 110, 120, .22)); transform-origin: 50% 88%; transition: transform 700ms var(--jelly); }
+  .press:active span { transform: scale(1.14, .72); transition-duration: 90ms; transition-timing-function: ease-out; }
+  .press[aria-pressed=true] span { background-image: url(assets/art/press-down.webp); }
+  .left { text-align: center; font-size: 13px; line-height: 1.3; }
+  .left b { display: block; font-size: 32px; line-height: 1.1; }
+
+  .bar { padding: 4px 18px calc(16px + env(safe-area-inset-bottom)); }
+  .bar > * { max-width: 420px; margin-inline: auto; }
+  .go { display: block; width: 100%; min-height: 58px; padding: 8px 20px; border: 0; border-radius: 999px; background: var(--ink); color: #eef7a8; font-size: 20px; line-height: 1.25; transition: transform 200ms var(--ease-out); }
+  .go:active { transform: scale(.97); }
+  .go:disabled { background: rgba(255, 255, 255, .8); color: #41727a; cursor: default; }
+  .msg { min-height: 1.5em; margin-bottom: 6px; text-align: center; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .demo { position: fixed; z-index: 4; right: 6px; top: 5px; padding: 1px 8px; border-radius: 99px; font-size: 11px; background: var(--ink); color: var(--lime); }
+
+  /* 連結過期：請重新掃大螢幕 */
+  .scan { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px 20px 9svh; background: var(--page); text-align: center; outline: 0; }
+  .scan canvas { width: min(46vw, 200px, 30svh); aspect-ratio: 1; }
+  .scan h1 { font-size: clamp(28px, 8.6vw, 38px); }
+  .scan p { font-size: 18px; line-height: 1.6; }
+
+  /* 投完：走過去、敲門、進門 */
+  .done { position: fixed; inset: 0; z-index: 5; background: var(--page); text-align: center; overflow: hidden; }
+  .done canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .done div { position: relative; padding: 9svh 20px 0; }
+  .done h1 { font-size: 46px; }
+  .done p { margin-top: 10px; font-size: 19px; text-wrap: balance; overflow-wrap: anywhere; }
+  .done .no { display: table; margin: 0 auto 14px; padding: 8px 20px; border-radius: 99px; background: var(--ink); color: #eef7a8; font-size: 20px; white-space: nowrap; }
+  .done .no b { font-size: 26px; }
+  @media (max-height: 700px), (max-width: 340px) { .done div { padding-top: 18px; } .done h1 { font-size: 32px; } .done p { margin-top: 4px; font-size: 16px; } .done .no { margin-bottom: 6px; padding: 5px 16px; font-size: 17px; } .done .no b { font-size: 21px; } }
+  .done.wait :is(h1, #mine) { opacity: 0; transform: scale(.7); }
+  .done:not(.wait) :is(h1, #mine) { transition: transform 500ms var(--ease-out), opacity 150ms; }
+</style>
+</head>
+<body>
+<span class="demo" id="demo" hidden>示範</span>
+
+<main id="form">
+  <div class="hero"><img src="assets/logo.svg" alt="第七屆厝客松"><h1>派 Homie 去敲兩扇門</h1><p>左右滑動或按箭頭，選出 2 個不同的隊伍</p></div>
+  <div class="stage">
+    <div class="fan" id="fan" role="group" aria-label="決賽隊伍"></div>
+    <button class="nav" id="prev" type="button" aria-label="上一隊"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="nav" id="next" type="button" aria-label="下一隊"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="deck">
+    <button class="me" id="me" type="button" aria-label="換一隻 Homie"><canvas width="228" height="228"></canvas>換一隻</button>
+    <button class="press" id="press" type="button" aria-pressed="false"><span></span></button>
+    <p class="left"><b id="left">2</b>剩餘票數</p>
+  </div>
+  <div class="bar">
+    <p class="msg" id="msg" role="status"></p>
+    <button class="go" id="go" type="button" disabled>按下大按鈕選隊</button>
+  </div>
+</main>
+
+<main class="done" id="done" hidden tabindex="-1">
+  <canvas id="scene"></canvas>
+  <div><p class="no" id="no" hidden></p><h1>已完成投票！</h1><p id="mine">你投給<span id="picked"></span></p></div>
+</main>
+
+<main class="scan" id="scan" hidden tabindex="-1">
+  <canvas width="480" height="480" aria-hidden="true"></canvas>
+  <h1>請掃大螢幕上的<br>QR code</h1>
+  <p>QR code 會一直更新，<br>這個連結已經過期了。<br>再掃一次就能投票！</p>
+</main>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="guests.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'tsk7-live-voted', LK = 'tsk7-live-look', picks = [], busy = false, rows = [], note = '';
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var look = Store.get(LK); if (!/^[0-9a-z]$/.test(look || '')) { look = Guests.randomLook(); Store.set(LK, look); }
+  $('demo').hidden = !Store.demo;
+
+  /* 主角：呼吸、眨眼，換造型時彈一下 */
+  var me = $('me').firstChild, mc = me.getContext('2d'), kick = 0;
+  function frame(t) {
+    if (!$('form').hidden) {
+      var k = performance.now() - kick, pop = k < 700 ? Math.exp(-k / 160) * Math.cos(k / 45) * .28 : 0;
+      var b = calm ? 0 : Math.sin(t / 420) * .025 + pop;
+      mc.clearRect(0, 0, 228, 228);
+      Guests.draw(mc, look, 114, 122 + 90 * b, 90, calm ? 0 : Math.sin(t / 900) * .06, t % 3400 < 130, 1 + b, 1 - b);
+    }
+    if (!calm) requestAnimationFrame(frame);
+  }
+  $('me').onclick = function () {
+    if (busy) return;
+    var n; do n = Guests.randomLook(); while (Guests.kind(n) === Guests.kind(look));
+    look = n; Store.set(LK, look); kick = performance.now(); Guests.preload(['guest-' + Guests.kind(look), 'guest-' + Guests.kind(look) + '-blink']).then(function () { if (calm) frame(0); });
+  };
+
+  var fan = $('fan'), cur = 0, TINT = ['#e6efa0', '#a9e0e7', '#b5ead3', '#cde8f4', '#d3efc4', '#d6e1f2', '#f3eac0', '#d5e2e2'];
+  function icons() {
+    rows.forEach(function (r, i) {
+      var cv = r.cv, d = Math.min(devicePixelRatio || 1, 3), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
+      cv.width = w * d; cv.height = h * d; c.setTransform(d, 0, 0, d, 0, 0); c.imageSmoothingQuality = 'high';
+      var W = Math.min(w * .6, h * .94 / 2.55), f = W * .5;
+      c.translate(w / 2, h / 2 + W * 1.26); Guests.house(c, W, f, i, 0, 900);
+    });
+  }
+  CONFIG.teams.forEach(function (t, i) {
+    var l = document.createElement('button'); l.className = 'card'; l.type = 'button'; l.style.setProperty('--tint', TINT[i % TINT.length]);
+    l.innerHTML = '<span><b></b><canvas aria-hidden="true"></canvas><small></small><i></i></span>';
+    l.querySelector('b').textContent = t.name;
+    var s = l.querySelector('small'); s.textContent = t.work || ''; s.hidden = !t.work;
+    l.onclick = function () { if (i === cur) toggle(); else to(i, true); };
+    fan.appendChild(l); rows.push({ t: t, el: l, face: l.firstChild, cv: l.querySelector('canvas') });
+  });
+  function to(i, smooth) { fan.scrollTo({ left: i * rows[0].el.offsetWidth, behavior: smooth && !calm ? 'smooth' : 'instant' }); }
+  function spread() {
+    if (!rows[0].el.offsetWidth) return;   // 投完後表單藏起來，不用再算
+    var p = fan.scrollLeft / rows[0].el.offsetWidth, now = Math.max(0, Math.min(rows.length - 1, Math.round(p)));
+    rows.forEach(function (r, i) {
+      var o = Math.max(-2.5, Math.min(2.5, i - p)), a = Math.abs(o);
+      r.face.style.transform = 'translateX(' + -o * 9 + '%) rotate(' + o * 9 + 'deg) scale(' + (1 - Math.min(1, a) * .1) + ')';
+      r.el.style.zIndex = 10 - Math.round(a * 2);
+    });
+    if (now !== cur) { cur = now; label(); }
+  }
+  fan.addEventListener('scroll', spread, { passive: true });
+  fan.addEventListener('keydown', function (e) {
+    var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, i = cur + d; if (!d || !rows[i]) return;
+    e.preventDefault(); to(i, true); rows[i].el.focus({ preventScroll: true });
+  });
+  /* 左右箭頭：連點時從上一次的目標接著算，不等捲動停下來 */
+  var aim = 0, tap = 0;
+  function step(d) {
+    var n = performance.now(); aim = Math.max(0, Math.min(rows.length - 1, (n - tap < 600 ? aim : cur) + d)); tap = n; to(aim, true);
+  }
+  $('prev').onclick = function () { step(-1); }; $('next').onclick = function () { step(1); };
+  function toggle() {
+    if (busy) return;
+    var t = rows[cur].t, had = picks.indexOf(t) >= 0; note = '';
+    if (had) picks = picks.filter(function (x) { return x !== t; });
+    else if (picks.length < 2) { picks.push(t); if (navigator.vibrate) navigator.vibrate(12); }
+    else note = '2 票都選好了，要換的話先取消一隊';
+    label();
+  }
+  $('press').onclick = toggle;
+  addEventListener('resize', function () { icons(); to(cur); spread(); });
+  /* 每支手機從隨機一隊開始滑，避免排前面的隊伍佔便宜 */
+  cur = Math.floor(Math.random() * rows.length); to(cur); spread(); label();
+
+    icons(); Guests.preload(['press-up', 'press-down']); Guests.preload(['guest-' + Guests.kind(look)]).then(function () { frame(0); Guests.preload(['guest-' + Guests.kind(look) + '-blink']); }); frame(0); if (!calm) requestAnimationFrame(frame);
+
+  function label() {
+    var on = picks.indexOf(rows[cur].t) >= 0;
+    rows.forEach(function (r) { var k = picks.indexOf(r.t) >= 0; r.el.classList.toggle('on', k); r.el.setAttribute('aria-pressed', k); });
+    $('press').setAttribute('aria-pressed', on); $('press').setAttribute('aria-label', (on ? '取消' : '投給') + rows[cur].t.name); $('press').disabled = busy;
+    $('prev').disabled = cur === 0; $('next').disabled = cur === rows.length - 1;
+    $('left').textContent = 2 - picks.length;
+    $('msg').textContent = note || (picks.length ? '已選：' + picks.map(function (t) { return t.name; }).join('、') : '');
+    $('go').disabled = busy || picks.length < 2;
+    $('go').textContent = busy ? '出門中…' : ['按下大按鈕選隊', '再選 1 隊', '出發，投出 2 票'][picks.length];
+  }
+  function msg(t) { note = t; label(); }
+  function done(ids, lk, fresh, num) {
+    $('no').hidden = !num; $('no').innerHTML = fresh ? '快看大螢幕，你是 <b></b> 號！' : '你的 Homie 是 <b></b> 號'; $('no').querySelector('b').textContent = num;
+    var idx = ids.map(function (id) { return CONFIG.teams.findIndex(function (t) { return t.id === id; }); }).filter(function (i) { return i >= 0; });
+    $('picked').textContent = idx.map(function (i) { return '「' + CONFIG.teams[i].name + '」'; }).join('和'); $('form').hidden = true; $('done').hidden = false;
+    play(idx, lk, fresh && !calm, num); if (fresh) $('done').focus({ preventScroll: true });
+  }
+  /* 按門鈴動畫：兩隻 Homie從左右兩邊各走向一扇門。
+     時間單位是毫秒：0 走路、1300 跳起來按門鈴、2200 開門、2550 進門、3000 出現在二樓 */
+  function play(idx, lk, anim, num) {
+    var cv = $('scene'), c = cv.getContext('2d'), t0 = performance.now(), shown = false;
+    $('done').classList.toggle('wait', anim);
+    function ease(t) { t = Math.max(0, Math.min(1, t)); return 1 - Math.pow(1 - t, 3); }
+    function visit(i, X, dir, t, w, g, VW) {
+      var f = w * .5, r = w * .2, door = Guests.doorSize(w, f);
+      var open = t < 3000 ? ease((t - 2200) / 300) : 1 - ease((t - 3000) / 300), up = ease((t - 3000) / 450);
+      c.save(); c.translate(X, g);
+      Guests.house(c, w, f, i, open, t + 900, anim && t > 2700 && t < 3900 ? Math.sin((t - 2700) / 90) * Math.exp(-(t - 2700) / 330) * .07 : 0, function () {
+        if (up > 0) Guests.draw(c, lk, 0, -f + r * (1 - up) - r * .9 * up - (anim ? Math.abs(Math.sin(t / 420)) * 3 : 0), r * 1.05 * up, 0, t % 3000 < 130 && anim);
+      }, t > 1480 && t < 3480 ? t - 1480 : 0, -dir);
+      c.restore();
+      if (t > 0 && t < 2850) {
+        var from = dir > 0 ? -r * 2 : VW + r * 2, stop = X + Guests.button(w, f, -dir).x, walk = Math.min(1, t / 1300), into = ease((t - 2550) / 300), k = 1 - into * .3;
+        var x = from + (stop - from) * walk + (X - stop) * into, hop = walk < 1 ? Math.abs(Math.sin(t / 140)) * 11 : t < 1660 ? Math.sin((t - 1300) / 360 * Math.PI) * r * .8 : 0;
+        if (into < 1) {
+          Guests.shadow(c, x, g + 8, r, 1 - hop / 40);
+          Guests.draw(c, lk, x, g + 8 - r * k * .88 - hop - Math.sin(into * Math.PI) * 12, r * k, walk < 1 ? dir * .1 : 0, false);
+          if (num && t < 2550) Guests.tag(c, x, g + 8 - r * 2.35 - hop, r * .95, num);
+        }
+      }
+    }
+    (function step() {
+      if ($('done').hidden) return;
+      var d = Math.min(devicePixelRatio || 1, 3), VW = innerWidth, VH = innerHeight;
+      if (cv.width !== Math.round(VW * d) || cv.height !== Math.round(VH * d)) { cv.width = Math.round(VW * d); cv.height = Math.round(VH * d); }
+      var t = anim ? performance.now() - t0 : 9999, g = VH * .84, A = Math.min(VW, 620), w = Math.min(A * .4, VH * .5 / 2.4);
+      c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, VW, VH); c.imageSmoothingQuality = 'high';
+      idx.forEach(function (i, j) { visit(i, VW / 2 + (j ? 1 : -1) * A * .245, j ? -1 : 1, t - j * 350, w, g, VW); });
+      if (t > 3100 && !shown) { shown = true; $('done').classList.remove('wait'); }
+      if (anim || t0 + 6000 > performance.now()) requestAnimationFrame(step);
+    })();
+  }
+  /* 掃 QR code 進來時換通行證。畫面先讓大家選隊，過期了才換成「請重新掃」 */
+  var K = null, entered = null;
+  try { K = new URLSearchParams(location.search).get('k'); if (K && !Store.demo) history.replaceState(null, '', location.pathname); } catch (e) {}   // 把短碼從網址拿掉，直接分享網址也不能投
+  function enter() { return entered = entered || Store.enter(K).then(function (r) { if (!r.ok) expired(); return r; }, function (e) { entered = null; throw e; }); }
+  function expired() {
+    if (!$('done').hidden) return;
+    var sc = $('scan').querySelector('canvas').getContext('2d');
+    $('form').hidden = true; $('scan').hidden = false; $('scan').focus({ preventScroll: true });
+    Guests.preload(['guest-' + Guests.kind(look)]).then(function () { sc.clearRect(0, 0, 480, 480); Guests.draw(sc, look, 240, 256, 190, 0, false); });
+  }
+  function lock(on) { busy = on; label(); }
+
+  $('go').addEventListener('click', function () {
+    if (picks.length < 2 || busy) return;
+    var ids = picks.map(function (t) { return t.id; }), lk = look; msg(''); lock(true);
+    enter().then(function (r) { return r.ok ? Store.vote(ids, lk) : r; }).then(function (r) {
+      lock(false);
+      if (r.ok) { Store.set(KEY, JSON.stringify({ round: r.round, teams: ids, look: lk, num: r.num })); done(ids, lk, true, r.num); }
+      else if (r.code === 'scan') expired();
+      else if (r.code === 'notopen') msg(r.status === 'ready' ? '還沒開始，等主持人宣布後再按一次' : '投票已經結束，謝謝你的支持');
+      else msg('這一票沒有送出，請再按一次');
+    }).catch(function () { lock(false); msg('連線不穩，還沒送出，請再按一次'); });
+  });
+
+  /* 投過的手機重新打開時直接顯示結果；主辦清空重來後可以再投 */
+  var old = null; try { old = JSON.parse(Store.get(KEY)); } catch (e) {}
+  if (old && old.teams) {
+    done(old.teams, old.look || look, false, old.num);
+    Store.state().then(function (s) {
+      if (s.ok && s.round !== old.round) { $('done').hidden = true; $('form').hidden = false; icons(); to(cur); spread(); enter().catch(function () {}); }
+    }).catch(function () {});
+  } else enter().catch(function () {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>厝客松現場人氣獎大螢幕</title>
+<meta name="claude:search" content="活動現場投影用的即時投票大螢幕。每隊是一棟厝，每一票是一隻果凍小角色，拿著選票走去敲門、進門後在樓上疊起來，疊得最高的隊伍得獎。淡湖水藍到淡萊姆的漸層背景，透光果凍質感，類似 Mentimeter 的點點投票。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="base.css">
+<style>
+  /* 舞台固定 1920×1080，1rem = 10px，跟著投影解析度等比例縮放 */
+  html { font-size: min(calc(100vw / 192), calc(100vh / 108)); }
+  body { height: 100vh; overflow: hidden; background: var(--page); font-size: 3rem; line-height: 1.35; }
+  #cv { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  .stage { position: fixed; left: 50%; top: 50%; width: 192rem; height: 108rem; margin: -54rem 0 0 -96rem; }
+  .stage > * { position: absolute; }
+
+  .qr { left: 7rem; top: 41rem; width: 36rem; height: 36rem; padding: 2.2rem; background: #fff; box-shadow: 0 1.6rem 4rem -1.6rem rgba(60, 110, 120, .45); border-radius: 3.4rem; transition: left 900ms var(--ease-out), top 900ms var(--ease-out), width 900ms var(--ease-out), height 900ms var(--ease-out), opacity 300ms; }
+  .qr svg { display: block; width: 100%; height: 100%; }
+  .qr p { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; padding: .4rem 2rem; border-radius: 9rem; background: var(--ink); color: var(--lime); font-size: 2.6rem; }
+  .qr button { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; font-size: 3.4rem; line-height: 1.4; }
+  /* 首頁：只有 START 按鈕，QR code 按下去才出現 */
+  [data-status=ready] .qr { left: 77rem; top: 61rem; width: 38rem; height: 14.5rem; background: none; box-shadow: none; transition: none; }
+  [data-status=ready] .qr > :not(#start) { visibility: hidden !important; }
+  .stage .qr #start { z-index: 2; border-radius: 99rem; background: var(--ink); color: #f3f8c8; font-size: 7.6rem; line-height: 1; box-shadow: 0 1.6rem 3.4rem -1.4rem rgba(31, 77, 85, .6); visibility: hidden; transition: transform 160ms var(--ease-out); }
+  .stage .qr #start:active { transform: scale(.96); }
+  [data-status=ready] .stage .qr #start { visibility: visible; }
+
+  .stage img { display: block; }
+  .logo { left: 7rem; top: 5rem; width: 36rem; font-size: 6rem; line-height: 1.16; }
+  .logo img { width: 100%; margin-left: -1.3rem; margin-bottom: 1.8rem; }
+  .how { left: 7rem; top: 79rem; width: 36rem; text-align: center; font-size: 3rem; }
+  .total { right: 6rem; top: 4rem; font-size: 3.4rem; display: flex; align-items: baseline; gap: 1.2rem; }
+  .total b { font-size: 9rem; line-height: 1; }
+  .hello img { width: 30rem; margin: 0 auto 4.2rem; }
+  .win img { width: 40rem; margin-left: -1.4rem; margin-bottom: 7rem; }
+  .hello { left: 0; top: 11rem; width: 192rem; text-align: center; }
+  .hello h1 { letter-spacing: .1em; text-indent: .1em; font-size: 12.5rem; line-height: 1.12; }
+  .hello p { letter-spacing: .08em; text-indent: .08em; margin-top: 2.6rem; font-size: 4rem; line-height: 1.5; }
+  .hello span { display: block; }
+  .name { width: var(--w); bottom: var(--nb); transform: translateX(-50%); text-align: center; transition: opacity 300ms; }
+  .name b { display: block; font-size: var(--num); line-height: 1; }
+  .name span { display: block; margin-bottom: .5rem; font-size: var(--fs); line-height: 1.16; overflow-wrap: anywhere; text-wrap: balance; }
+  .hit { animation: hit 360ms var(--ease-out); }
+  @keyframes hit { 0% { transform: scale(1.4, .75); } 45% { transform: scale(.92, 1.12); } }
+  .win { left: 9rem; top: 7rem; width: 96rem; }
+  .win p { font-size: 5rem; }
+  .win h2 { margin: 1rem 0 2rem; font-size: var(--big, 15rem); line-height: 1.12; overflow-wrap: anywhere; }
+  .win b { font-size: 13rem; line-height: 1; margin-right: 1.4rem; }
+
+  /* 各階段顯示的東西 */
+  .stage > * { transition: opacity 300ms; }
+  .stage > .qr { transition: background 400ms, left 900ms var(--ease-out), top 900ms var(--ease-out), width 900ms var(--ease-out), height 900ms var(--ease-out), opacity 300ms; }
+  [data-status=ready] :is(.logo, .how, .total, .name, .win),
+  [data-status=open] :is(.hello, .win),
+  [data-status=closed] :is(.hello, .win, .qr, .how),
+  [data-status=result] :is(.hello, .qr, .how, .logo, .total, .name) { opacity: 0; visibility: hidden; }
+  [data-status=result] .win { transition-delay: 1500ms; }
+
+  /* 主控列：滑鼠一動才出現，投影時不會干擾畫面 */
+  .ctl { position: fixed; z-index: 9; left: 16px; bottom: 16px; display: flex; gap: 8px; padding: 8px; background: var(--ink); border-radius: 999px; font-size: 15px; transition: opacity 250ms; }
+  @media (max-width: 700px) { .ctl, .flag { display: none; } }   /* 試玩頁的小畫面，外層有自己的按鈕 */
+  .idle .ctl:not(:focus-within) { opacity: 0; }
+  .idle { cursor: none; }
+  .ctl button, dialog button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 999px; background: transparent; color: #eef3d2; white-space: nowrap; }
+  .ctl button.main, dialog button.main { background: var(--lime); color: var(--ink); }
+  .ctl button:disabled { opacity: .5; }
+  .ctl :focus-visible { outline-color: var(--lime); }
+  .flag { position: fixed; z-index: 8; left: 50%; top: 1.4rem; border-radius: 99px; transform: translateX(-50%); padding: .4rem 1.8rem; font-size: max(13px, 1.8rem); background: var(--ink); color: var(--lime); white-space: nowrap; }
+  dialog { border: 0; border-radius: 26px; padding: 28px; box-shadow: 0 24px 60px -20px rgba(31, 77, 85, .6); width: min(400px, 90vw); background: #f6fbea; color: var(--ink); font-size: 17px; }
+  dialog::backdrop { background: rgba(31, 77, 85, .45); }
+  dialog input { display: block; width: 100%; min-height: 48px; margin: 12px 0; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  dialog button { color: var(--ink); }
+  dialog button.main { background: var(--ink); color: var(--lime); }
+</style>
+</head>
+<body data-status="ready">
+<canvas id="cv" aria-hidden="true"></canvas>
+
+<div class="stage" id="stage">
+  <section class="hello"><img src="assets/logo.svg" alt="第七屆厝客松"><h1>現場人氣獎</h1><p>派 Homie 去敲兩扇最愛的門<span>每人兩票，投給不同的兩隊</span></p></section>
+  <h1 class="logo"><img src="assets/logo.svg" alt="第七屆厝客松"><span id="title"></span></h1>
+  <p class="total">已投出<b id="total">0</b>票</p>
+  <div class="qr"><svg id="qr" role="img" aria-label="投票 QR code"></svg><p id="qrdemo" hidden>示範 QR</p><button id="unlock" type="button" hidden>輸入主控密碼<br>顯示 QR code</button><button id="start" type="button">START</button></div>
+  <p class="how">掃一掃，選兩隊</p>
+  <section class="win" aria-live="polite"><img src="assets/logo.svg" alt="第七屆厝客松"><p>現場人氣獎得主</p><h2 id="winner"></h2><p><b id="wvotes"></b>票</p></section>
+</div>
+
+<p class="flag" id="flag" hidden></p>
+<div class="ctl" id="ctl">
+  <button id="full" type="button">全螢幕</button>
+  <button id="reset" type="button">清空重來</button>
+  <button id="back" type="button">上一步</button>
+  <button id="next" type="button" class="main"></button>
+</div>
+
+<dialog id="pinbox"><form method="dialog">
+  <label for="pin">輸入主控密碼</label>
+  <input id="pin" type="password" autocomplete="off">
+  <div class="row"><button type="button" class="no">取消</button><button class="main" value="ok">確認</button></div>
+</form></dialog>
+<dialog id="resetbox"><form method="dialog">
+  <p>票數會歸零，大家重新掃 QR code 後可以再投一次。<br>之前的票仍留在試算表裡。</p>
+  <div class="row"><button type="button" class="no">取消</button><button class="main" value="ok">清空重來</button></div>
+</form></dialog>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="guests.js"></script>
+<script src="assets/qrcode.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var POLL = 1500, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var TITLE = { ready: '現場人氣獎', open: '現場人氣獎', closed: '投票結束', result: '現場人氣獎' };
+  var NEXT = { ready: ['open', 'START'], open: ['closed', '結束投票'], closed: ['result', '揭曉得主'] };
+  var BACK = { open: 'ready', closed: 'open', result: 'closed' };
+  var pin = '', round = null, status = 'ready', busy = false, seq = 0, n = CONFIG.teams.length;
+
+  /* ---------- 舞台：1920×1080 座標，地面在 y=1015，隊名和票數在屋頂上方 ---------- */
+  var GROUND = 1015, LEFT = 490, RIGHT = 1890;
+  var slot = (RIGHT - LEFT) / n, W = Math.min(slot * .84, 240);
+  var F = 138, ROOM = F * 3, WR = Math.max(24, Math.min(40, W * .26)), walkers = [];   // 每層樓高、二到四樓的高度、走路Homie 大小
+  var houses = CONFIG.teams.map(function (t, i) {
+    var el = document.createElement('div'); el.className = 'name';
+    el.innerHTML = '<span></span><b>0</b>'; el.firstChild.textContent = t.name;
+    el.style.left = (LEFT + slot * (i + .5)) / 10 + 'rem';
+    $('stage').appendChild(el);
+    return { t: t, i: i, el: el, num: el.lastChild, home: LEFT + slot * (i + .5), x: LEFT + slot * (i + .5), sink: 1, scale: 1, target: '', came: 0, queue: [], balls: [], count: 0, lead: false, door: 0, openTill: 0, knock: -9999, sq: 0, sv: 0 };
+  });
+  $('stage').style.setProperty('--w', slot * .97 / 10 + 'rem');
+  $('stage').style.setProperty('--num', (n > 9 ? 5 : 6.8) + 'rem');
+  $('stage').style.setProperty('--nb', (1080 - GROUND - Guests.topY(W, F) + W * .28) / 10 + 3.4 + 'rem');   // 留位置給皇冠和煙囪
+  $('stage').style.setProperty('--fs', (n > 9 ? 1.9 : n > 7 ? 2.3 : 2.7) + 'rem');
+
+  /* QR code 每分鐘換一組短碼。一次向後端拿 10 分鐘的份，用後端的時鐘決定現在顯示哪一組 */
+  var qrs = null, qrShown = '', qrAsk = 0;
+  function drawQr() {
+    var i = qrs ? Math.floor((Date.now() + qrs.off) / 1000 / qrs.step) - qrs.first : -1, code = qrs && qrs.codes[i] || '';
+    if (pin || Store.demo) if (Date.now() > qrAsk && (!qrs || i > 3 || !code)) { qrAsk = Date.now() + 8000; loadQr().catch(function () {}); }
+    if (code === qrShown) return;
+    qrShown = code; $('qr').style.visibility = code ? '' : 'hidden'; $('qrdemo').hidden = !Store.demo; $('unlock').hidden = !!code;
+    if (!code) return;
+    var url = new URL(CONFIG.voteUrl || './', location.href), q = qrcode(0, 'M'); url.searchParams.set('k', code);
+    q.addData(url.href); q.make();
+    var k = q.getModuleCount(), d = '';
+    for (var y = 0; y < k; y++) for (var x = 0; x < k; x++) if (q.isDark(y, x)) d += 'M' + x + ' ' + y + 'h1v1h-1z';
+    $('qr').setAttribute('viewBox', '-1 -1 ' + (k + 2) + ' ' + (k + 2));
+    $('qr').innerHTML = '<path shape-rendering="crispEdges" d="' + d + '"/>';
+  }
+  function loadQr() {
+    var t = Date.now();
+    return Store.codes(pin).then(function (r) {
+      if (r.ok) { r.off = r.now - (t + Date.now()) / 2; qrs = r; drawQr(); }
+      return r;
+    });
+  }
+
+  /* ---------- 票 = Homie ---------- */
+  var R = W * .19;
+  function wantR() {   // 所有Homie 同一個大小：人越多縮越小，疊的高度才能直接比較
+    var max = Math.max.apply(null, houses.map(function (h) { return h.balls.length; }));
+    return Math.max(4, Math.min(W * .19, Math.sqrt(W * .88 * ROOM * .85 / Math.PI / Math.max(1, max))));
+  }
+  function counts() {
+    var max = Math.max.apply(null, houses.map(function (h) { return h.count; })), sum = 0;
+    houses.forEach(function (h) { sum += h.count; h.num.textContent = h.count; h.lead = max > 0 && h.count === max; });
+    $('total').textContent = sum.toLocaleString('zh-TW');
+  }
+  function bump(el) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+  function ball(look, x, y, vy) { return { look: look, x: x, y: y, px: x, py: y - vy, blink: Math.random() * 5000, tilt: (Math.random() - .5) * .3, a: 0, r: R, sq: 0, sv: 0 }; }
+  function feed(votes, nums) {
+    houses.forEach(function (h) {
+      var v = votes[h.t.id] || '', from = h.target.length, add = v.slice(from), no = nums[h.t.id] || []; h.target = v;
+      add.split('').forEach(function (l, i) { h.queue.push({ look: l, num: no[from + i], at: performance.now() + Math.random() * (POLL - 200) }); });
+    });
+  }
+  function snap(votes) {
+    walkers = []; gate = 0;   // 重新整理或跳階段：直接擺好，不重播
+    houses.forEach(function (h) { h.queue = []; h.came = 0; h.target = votes[h.t.id] || ''; h.count = h.target.length; h.balls = h.target.split('').map(function (l) { return ball(l, 0, 0, 0); }); });
+    R = wantR();
+    houses.forEach(function (h) {
+      var per = Math.max(1, Math.floor(W / (R * 2.02)));
+      h.balls.forEach(function (b, i) { b.x = b.px = -W / 2 + R + (i % per) * R * 2.02 + (Math.floor(i / per) % 2) * R * .4; b.y = b.py = -F - R - Math.floor(i / per) * R * 1.9; });
+    });
+    counts();
+  }
+
+  /* 每棟厝各自做碰撞（Verlet），彼此不干擾 */
+  function physics(h) {
+    var B = h.balls, m = B.length, i, j, it, b, c, dx, dy, d, D;
+    for (i = 0; i < m; i++) {
+      b = B[i]; var vx = (b.x - b.px) * .985, vy = (b.y - b.py) * .992;
+      b.px = b.x; b.py = b.y; b.x += vx; b.y += vy + .34;
+    }
+    for (it = 0; it < 4; it++) {
+      for (i = 0; i < m; i++) {
+        b = B[i];
+        for (j = i + 1; j < m; j++) {
+          c = B[j]; D = (b.r + c.r) * .93; dy = (c.y - b.y) * 1.14; if (dy > D || dy < -D) continue;
+          dx = c.x - b.x; if (dx > D || dx < -D) continue;
+          d = dx * dx + dy * dy; if (d >= D * D) continue;
+          d = Math.sqrt(d) || .01; if (d === .01) dx = .01;
+          var p = (D - d) / d * .42; b.x -= dx * p; b.y -= dy * p; c.x += dx * p; c.y += dy * p;
+        }
+      }
+      for (i = 0; i < m; i++) {
+        b = B[i]; var X = W * .44 - b.r;
+        if (b.x < -X) b.x = -X; else if (b.x > X) b.x = X;
+        var f = -F - b.r * .84;
+        if (b.y > f) { b.y = f; b.px += (b.x - b.px) * .25; }
+      }
+    }
+  }
+  /* 疊得比旁邊高太多的，往最低的地方滾，票數高低才看得準 */
+  function level(h) {
+    var m = Math.max(2, Math.round(W / (R * 2))), bin = [], i, t = null, lo = 0;
+    for (i = 0; i < m; i++) bin.push(-F);
+    h.balls.forEach(function (b) { var q = Math.max(0, Math.min(m - 1, Math.floor((b.x / W + .5) * m))); bin[q] = Math.min(bin[q], b.y - b.r * .8); if (!t || b.y < t.y) t = b; });
+    if (!t) return;
+    for (i = 1; i < m; i++) if (bin[i] > bin[lo]) lo = i;
+    var to = ((lo + .5) / m - .5) * W;
+    if (bin[lo] - (t.y - t.r * .8) > R * 2.1 && Math.abs(to - t.x) > R * .5) t.x += (to > t.x ? 1 : -1) * Math.min(1.1, R * .05);
+  }
+  /* 進門：票數 +1，Homie 從一樓擠上樓，把其他人往上推 */
+  function movein(h, look, now) {
+    h.count++; counts(); bump(h.num);
+    var x = (Math.random() - .5) * W * .3, b = ball(look, x, -F, 0); b.r = calm ? R : R * .25; h.balls.push(b); if (!calm) h.sv += .012;
+  }
+  /* 街上的 Homie：走過去 → 門開 → 進門。每棟第 1 位會跳起來按門鈴，之後每 RING 位一次，免得畫面太吵 */
+  var RING = 3;
+  function walk(w, now) {
+    var h = w.h, d = Guests.doorSize(W, F), stop = h.x - d.w * .5 - WR * .5, t = now - w.t0;
+    if (w.st === 0) {
+      w.x = w.x0 + t * w.speed; w.y = -Math.abs(Math.sin(t / 130)) * 11;
+      if (w.x >= stop) { w.x = stop; w.y = 0; w.st = 1; w.t0 = now; w.ring = h.came++ % RING === 0; if (w.ring) h.knock = now; }
+    } else if (w.st === 1) {
+      var p1 = Math.min(1, t / 300); w.y = w.ring ? -Math.sin(p1 * Math.PI) * 20 : 0;   // 跳起來按鈴，跳到最高點時鈴響
+      if (!w.ring || t > 620) h.openTill = Math.max(h.openTill, now + 520);
+      if (h.door > .75 && (!w.ring || t > 620)) { w.st = 2; w.t0 = now; w.x1 = w.x; }
+    } else {
+      var p = Math.min(1, t / 260); w.x = w.x1 + (h.x - w.x1) * p; w.y = -Math.sin(p * Math.PI) * 13; w.k = 1 - p * .35;
+      if (p === 1) { movein(h, w.look, now); return false; }
+    }
+    return true;
+  }
+  var nth = 0;
+  function homie(x) { return { look: String(nth++ * 4 % 9), x: x, y: 980, floor: 990 + Math.random() * 40, vx: .9, vy: -Math.random() * 3, r: 62 + Math.random() * 20, sq: 0, sv: 0, walk: true }; }
+  /* 錯開出場，號碼牌才不會疊在一起；排隊的人很多時會加快 */
+  var gate = 0, turn = 0;
+  function depart(now) {
+    var wait = 0, next = null;
+    houses.forEach(function (h) { if (h.sink < .2) h.queue.forEach(function (q) { if (q.at > now) return; wait++; if (!next || q.at < next.q.at) next = { h: h, q: q }; }); });
+    if (!next || now < gate) return;
+    gate = now + Math.max(45, Math.min(150, 3000 / wait));
+    next.h.queue.splice(next.h.queue.indexOf(next.q), 1);
+    var lane = turn++ % (wait > 8 ? 4 : 2);   // 人多時號碼牌分四層
+    walkers.push({ h: next.h, look: next.q.look, num: next.q.num, lane: lane, up: lane * 50, t0: now, x0: 380, speed: .5, st: 0, x: 380, y: 0, k: 1 });
+  }
+  function tick(now) {
+    if (!calm) depart(now);
+    walkers = walkers.filter(function (w) { return walk(w, now); });
+    var want = wantR(); R += (want - R) * .02;
+    houses.forEach(function (h) {
+      var up = status === 'ready' ? 1 : status === 'result' && !h.lead ? 1 : 0;
+      if (now > (h.wait || 0)) h.sink += (up - h.sink) * .035;
+      h.x += (h.tx - h.x) * .035; h.scale += (h.ts - h.scale) * .035;
+      if (calm && h.sink < .2) h.queue = h.queue.filter(function (q) { if (q.at > now) return true; movein(h, q.look, now); return false; });
+      physics(h); level(h);
+      h.sv += -h.sq * .035; h.sv *= .93; h.sq += h.sv;   // 整棟厝的果凍彈性
+      h.balls.forEach(function (b) {
+        b.r += (R - b.r) * .045; var ac = Math.abs((b.y - b.py) - (b.vy || 0)); b.vy = b.y - b.py;
+        b.sv += Math.min(.05, ac * .012) - b.sq * .06; b.sv *= .9; b.sq += b.sv;
+        b.a += (Math.max(-.4, Math.min(.4, (b.x - b.px) * .12 + b.tilt)) - b.a) * .12;
+      });
+      h.door += ((now < h.openTill ? 1 : 0) - h.door) * .09;
+      /* 住在裡面的偶爾跳一下，領先的那棟更興奮 */
+      if (!calm && h.balls.length && Math.random() < (h.lead ? .025 : .008)) { var b = h.balls[Math.floor(Math.random() * h.balls.length)]; b.py = b.y + 1 + Math.random() * (h.lead ? 1.8 : 1.1); }
+    });
+    loose.forEach(function (g) {
+      g.vy += g.walk ? .16 : .3; g.x += g.vx; g.y += g.vy;
+      if (g.y > g.floor) { g.y = g.floor; g.sv += Math.min(.16, g.vy * .014); if (g.walk) { g.vy = -2.8 - Math.random() * 1.2; } else { g.vy *= -.5; g.vx *= .985; g.hops++; } }
+      g.sv -= g.sq * .045; g.sv *= .92; g.sq += g.sv;
+    });
+    loose = loose.filter(function (g) { return g.walk ? status === 'ready' && g.x < 2100 : status === 'result' && g.hops < 7 && g.x > -200 && g.x < 2200; });
+    if (calm) return;
+    if (status === 'ready' && !loose.length) [1770, 1460, 1150, 840, 530, 220].forEach(function (x) { loose.push(homie(x)); });   // 首頁一打開就有人在
+    if (status === 'ready' && loose.every(function (g) { return g.x > 200; }))
+      loose.push(homie(-110));
+    if (status === 'result') houses.forEach(function (h) {
+      if (!h.lead || !h.count || Math.random() > .05 || loose.length > 34) return;
+      loose.push({ look: h.target[Math.floor(Math.random() * h.target.length)], x: 1000 + Math.random() * 840, y: -90, floor: 1018 + Math.random() * 38, vx: (Math.random() - .5) * 3, vy: 0, r: 34 + Math.random() * 28, sq: 0, sv: 0, hops: 0 });
+    });
+  }
+
+  var ART = ['crown'];
+  for (var a0 = 0; a0 < Guests.KINDS; a0++) ART.push('guest-' + a0, 'guest-' + a0 + '-blink');
+  Guests.preload(ART);
+
+  /* ---------- 繪圖 ---------- */
+  var cv = $('cv'), c = cv.getContext('2d'), loose = [], k = 1, ox = 0, oy = 0;
+  function size() {
+    var d = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * d; cv.height = innerHeight * d;
+    k = Math.min(cv.width / 1920, cv.height / 1080); ox = (cv.width - 1920 * k) / 2; oy = (cv.height - 1080 * k) / 2;
+  }
+  addEventListener('resize', size); size();
+  function render(now) {
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);   // 背景漸層在 CSS 的 --page
+    c.setTransform(k, 0, 0, k, ox, oy); c.imageSmoothingQuality = 'high';
+
+    houses.forEach(function (h) {
+      if (h.sink > .985) return;
+      c.save(); c.globalAlpha = Math.max(0, 1 - h.sink * 1.4);
+      c.translate(h.x, GROUND); c.scale(h.scale * (1 - h.sink * .5), h.scale * (1 - h.sink * .9));
+      Guests.house(c, W, F, h.i, h.door, calm ? 0 : now + h.i * 700, h.sq, function () { h.balls.forEach(function (b) { one(b, now); }); }, ringing(h, now));
+      if (h.lead) Guests.pic(c, 'crown', -W * .31, Guests.topY(W, F) - W * .292, W * .4);
+      c.restore();
+    });
+    walkers.forEach(function (w) {
+      var r = WR * w.k, sq = 1 - w.y * .007 - .06;
+      if (w.st < 2) Guests.shadow(c, w.x, GROUND + 12, r, 1 + w.y / 30);
+      Guests.draw(c, w.look, w.x, GROUND + 12 - r * .88 * sq + w.y, r, w.st ? 0 : .1, false, 2 - sq, sq);
+    });
+    walkers.forEach(function (w) {   // 號碼牌畫在所有人前面，高低交錯；進門時收起來
+      if (!w.num || w.st > 1) return;
+      w.up += ((w.st && w.ring ? Math.max(92, w.lane * 50) : w.lane * 50) - w.up) * .2;   // 按門鈴時舉高一點，不要擋到鈴鐺
+      Guests.tag(c, w.x, GROUND + 12 - WR * 2.35 + w.y - w.up, 40, w.num);
+    });
+    loose.sort(function (a, b) { return a.floor - b.floor; }).forEach(function (g) {
+      Guests.shadow(c, g.x, g.floor, g.r, Math.max(.2, 1 - (g.floor - g.y) / 300));
+      var q = Math.max(-.4, Math.min(.4, g.sq)), st = Math.min(.14, Math.abs(g.vy) * .008);
+      Guests.draw(c, g.look, g.x, g.y - g.r * .88 * (1 - q * .8 + st), g.r, 0, (now + g.floor * 90) % 3800 < 130, 1 + q * .7 - st * .6, 1 - q * .8 + st);
+    });
+  }
+  function ringing(h, now) { var t = now - h.knock; return t > 150 && t < 2150 ? t - 150 : 0; }   // 門鈴響了幾毫秒，0 = 沒在響
+  function one(b, now) {
+    var q = Math.max(-.3, Math.min(.3, b.sq));
+    Guests.draw(c, b.look, b.x, b.y, b.r, b.a, (now + b.blink) % 4600 < 130, 1 + q * .7, 1 - q * .7);
+  }
+  var last = 0, acc = 0;
+  function loop(now) {
+    acc += Math.min(100, now - last); last = now;
+    while (acc >= 8.33) { tick(now); acc -= 8.33; }
+    render(now); requestAnimationFrame(loop);
+  }
+
+  /* ---------- 狀態 ---------- */
+  function apply(s) {
+    var votes = {}, was = status, first = round === null;
+    CONFIG.teams.forEach(function (t) { votes[t.id] = String((s.votes || {})[t.id] || ''); });
+    var less = houses.some(function (h) { return votes[h.t.id].length < h.target.length; });
+    if (s.round !== round || less) { round = s.round; snap(votes); }
+    else if (s.status === 'result' && was !== 'result') snapRest(votes);
+    else feed(votes, s.nums || {});
+    status = s.status;
+    document.body.dataset.status = status;
+    $('title').textContent = TITLE[status];
+    $('next').hidden = !NEXT[status]; if (NEXT[status]) $('next').textContent = NEXT[status][1];
+    $('back').hidden = !BACK[status]; $('back').textContent = status === 'closed' ? '重新開放' : '上一步';
+    if (status !== was || first) {
+      houses.forEach(function (h) { h.wait = status === 'open' && was === 'ready' ? performance.now() + h.i * 130 : 0; h.tx = h.home; h.ts = 1; });
+      if (status === 'result') winner();
+    }
+  }
+  /* 揭曉時若還有Homie 在半空中，直接算進去，得主一定用最終票數判定 */
+  function snapRest(votes) { var changed = houses.some(function (h) { return h.count !== votes[h.t.id].length; }); if (changed) snap(votes); }
+  function winner() {
+    counts();
+    var w = houses.filter(function (h) { return h.lead; }), txt = w.length ? w.map(function (h) { return h.t.name; }).join('、') : '還沒有人投票';
+    var span = Math.min(330, 720 / Math.max(1, w.length));
+    w.forEach(function (h, i) { h.tx = 1440 + (i - (w.length - 1) / 2) * span; h.ts = Math.min(1.12, span * .8 / W); });
+    $('winner').textContent = txt; $('wvotes').textContent = w.length ? w[0].count : 0;
+    $('winner').style.setProperty('--big', (txt.length <= 6 ? 15 : txt.length <= 12 ? 11.5 : 7.5) + 'rem');
+  }
+
+  /* ---------- 連線 ---------- */
+  var fails = 0;
+  function flag(t) { $('flag').textContent = t || (Store.demo ? '示範模式：票數是模擬的' : ''); $('flag').hidden = !$('flag').textContent; }
+  function poll() {
+    var my = seq;
+    if (Store.demo && status === 'open') for (var i = 1 + Math.floor(Math.random() * 3); i > 0; i--)
+      { var p1 = Math.floor(Math.pow(Math.random(), 1.4) * n * .999 + 2) % n, p2 = (p1 + 1 + Math.floor(Math.random() * (n - 1))) % n; Store.demoVote([CONFIG.teams[p1].id, CONFIG.teams[p2].id], Guests.randomLook()); }
+    Store.state().then(function (s) {
+      if (!s.ok) throw new Error(s.code);
+      fails = 0; if (my === seq && !busy) { if (Date.now() > holdUntil) flag(''); apply(s); }
+    }).catch(function () { if (++fails >= 3) flag('連線中斷，正在重新連線'); })
+      .finally(function () { setTimeout(poll, POLL); });
+  }
+
+  /* ---------- 主控 ---------- */
+  var PK = 'tsk7-live-pin', holdUntil = 0;
+  function setPin(v) { pin = v; try { v ? sessionStorage.setItem(PK, v) : sessionStorage.removeItem(PK); } catch (e) {} }   // 只留在這個分頁，重新整理不用再輸入
+  function warn(t) { holdUntil = Date.now() + 5000; flag(t); }
+  document.querySelectorAll('dialog .no').forEach(function (b) { b.onclick = function () { b.closest('dialog').close(''); }; });
+  function ask(box) {
+    return new Promise(function (ok) {
+      box.returnValue = '';
+      box.addEventListener('close', function () { ok(box.returnValue === 'ok'); }, { once: true });
+      box.showModal();
+    });
+  }
+  function refused(code) {
+    if (code === 'pin') { setPin(''); warn('主控密碼不對，請再試一次'); }
+    else if (code === 'setup') { setPin(''); warn('還沒設定主控密碼，請看說明檔第 1 步'); }
+    else warn('操作沒有成功，請再按一次');
+  }
+  /* 先通過主控密碼，才拿得到 QR code */
+  async function login() {
+    if (pin || Store.demo) return true;
+    if (document.querySelector('dialog[open]')) return false;
+    $('pin').value = ''; if (!await ask($('pinbox'))) return false;
+    setPin($('pin').value);
+    try { var r = await loadQr(); if (r.ok) return true; refused(r.code); } catch (e) { setPin(''); warn('連線不穩，請再試一次'); }
+    return false;
+  }
+  $('unlock').onclick = login;
+  async function go(to) {
+    if (busy) return;
+    if (!await login() || busy) return;
+    busy = true; seq++; $('next').disabled = true;
+    try {
+      var s = await Store.control(to, pin);
+      if (s.ok) { holdUntil = 0; flag(''); apply(s); }
+      else refused(s.code);
+    } catch (e) { warn('連線不穩，請再按一次'); }
+    busy = false; $('next').disabled = false;
+  }
+  $('next').onclick = function () { if (NEXT[status]) go(NEXT[status][0]); };
+  $('start').onclick = function () { if (status === 'ready') go('open'); };
+  $('back').onclick = function () { if (BACK[status]) go(BACK[status]); };
+  $('reset').onclick = async function () { if (!document.querySelector('dialog[open]') && await ask($('resetbox'))) go('reset'); };
+  $('full').onclick = function () {
+    var p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    if (p) p.catch(function () {});
+  };
+  addEventListener('keydown', function (e) {
+    if (e.repeat || document.querySelector('dialog[open]')) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') $('next').click();
+    else if (e.key === 'f' || e.key === 'F') $('full').click();
+  });
+  var idle;
+  function wake() { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(function () { document.body.classList.add('idle'); }, 3500); }
+  addEventListener('pointermove', wake); addEventListener('focusin', wake); wake();
+
+  houses.forEach(function (h) { h.tx = h.home; h.ts = 1; });
+  $('title').textContent = TITLE.ready; $('next').textContent = NEXT.ready[1]; $('back').hidden = true;
+  try { pin = sessionStorage.getItem(PK) || ''; } catch (e) {}
+  $('unlock').hidden = !!pin || Store.demo; drawQr(); setInterval(drawQr, 250); login();
+  flag(''); counts(); requestAnimationFrame(function (t) { last = t; loop(t); }); poll();
+})();
+</script>
+</body>
+</html>
